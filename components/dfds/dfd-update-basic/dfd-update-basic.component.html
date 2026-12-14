@@ -1,0 +1,64 @@
+<h2 mat-dialog-title>Alterar Informações Básicas do DFD</h2>
+
+<form [formGroup]="updateDfdForm" (ngSubmit)="onSubmit()">
+  <mat-dialog-content>
+    
+    <div class="line">
+      <!-- Campo: Número do DFD -->
+      <mat-form-field appearance="outline" class="w-full">
+        <mat-label>Número do DFD</mat-label>
+        <input matInput formControlName="dfd_number" placeholder="Digite o número do DFD" />
+        
+        @for (error of errorMessages['dfd_number']; track error.type) {
+          <mat-error [hidden]="!(updateDfdForm.get('dfd_number')?.hasError(error.type) && updateDfdForm.get('dfd_number')?.touched)">
+            {{ error.message }}
+          </mat-error>
+        }
+      </mat-form-field>
+    </div>
+
+    <div class="line">
+      <!-- Campo: Auto Complete de Workplace -->
+      <mat-form-field appearance="outline" class="w-full">
+        <mat-label>Local de Trabalho (Workplace)</mat-label>
+        <input
+          type="text"
+          matInput
+          formControlName="workplace_id"
+          [matAutocomplete]="autoWorkplace"
+          placeholder="Busque pelo nome do local"
+        />
+        <mat-autocomplete #autoWorkplace="matAutocomplete" [displayWith]="displayWorkplaceFn">
+          @for (workplace of filteredWorkplaces(); track workplace.id) {
+            <mat-option [value]="workplace">
+              {{ workplace.name }}
+            </mat-option>
+          }
+        </mat-autocomplete>
+
+        @for (error of errorMessages['workplace_id']; track error.type) {
+          <mat-error [hidden]="!(updateDfdForm.get('workplace_id')?.hasError(error.type) && updateDfdForm.get('workplace_id')?.touched)">
+            {{ error.message }}
+          </mat-error>
+        }
+      </mat-form-field>
+    </div>
+
+  </mat-dialog-content>
+</form>
+
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close [disabled]="isSubmitting()">Cancelar</button>
+  <button
+    mat-flat-button
+    color="primary"
+    (click)="onSubmit()"
+    [disabled]="updateDfdForm.invalid || isSubmitting() || updateDfdForm.pristine"
+  >
+    @if (isSubmitting()) {
+      <mat-spinner diameter="20"></mat-spinner>
+    } @else {
+      Salvar
+    }
+  </button>
+</mat-dialog-actions>

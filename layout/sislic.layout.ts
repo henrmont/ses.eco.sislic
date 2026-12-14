@@ -312,6 +312,6 @@ export class SislicLayout implements OnInit, OnDestroy {
   }
 
   protected dfdCreate(): void {
-    this.openDialog(DfdCreateComponent, '1000px', 'auto', 'DFDS');
+    this.openDialog(DfdCreateComponent, '500px', 'auto', 'DFDS');
   }
 }

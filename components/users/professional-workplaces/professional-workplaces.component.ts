@@ -13,7 +13,7 @@ import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
 // Core, Services & Models
-import { MessageService } from '../../../../core/services/message-service';
+import { MessageService } from '../../../../core/services/message.service';
 import { Professional } from '../../../models/professional.model';
 import { ProfessionalWorkplace } from '../../../models/professional-workplace.model';
 import { Workplace } from '../../../models/workplace.model';

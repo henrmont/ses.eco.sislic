@@ -1,120 +1,224 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject } from '@angular/core';
-import { DatePipe, NgClass } from '@angular/common';
-import { NgxMaskPipe } from 'ngx-mask';
+import { CommonModule } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AbstractControl, FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { finalize, map, startWith } from 'rxjs';
 
-// Angular Material Modules
-import { MatStepperModule } from '@angular/material/stepper';
+// Angular Material
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatTooltipModule } from '@angular/material/tooltip';
-import { MatCardModule } from '@angular/material/card';
-import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
-// Core & Models
-import { Dfd } from '../../../models/dfd.model';
+// Services, Models & Enums
+import { ApiResponse } from '../../../../core/models/api-response.model';
+import { MessageService } from '../../../../core/services/message.service';
+import { SislicUser } from '../../../models/user.model';
+import { Workplace } from '../../../models/workplace.model';
 import { AuthService } from '../../../services/auth.service';
+import { DfdService } from '../../../services/dfd.service';
 
-export interface ObjectTypeOption {
-  key: string;
-  label: string;
-}
+// ============================================================================
+// Tipos e Interfaces
+// ============================================================================
 
-export interface ProcurementMethodOption {
-  key: string;
-  label: string;
-  requiresArpFields?: boolean;
+export type DfdCreateDialogData = {
+  workplaces?: Workplace[];
+};
+
+interface ErrorMessage {
+  type: string;
+  message: string;
 }
 
 @Component({
   selector: 'app-dfd-create',
   standalone: true,
   imports: [
-    DatePipe,
-    NgClass,
-    NgxMaskPipe,
-    MatStepperModule,
+    CommonModule,
+    FormsModule,
+    ReactiveFormsModule,
+    MatDialogModule,
     MatButtonModule,
-    MatIconModule,
-    MatTooltipModule,
-    MatCardModule
+    MatFormFieldModule,
+    MatInputModule,
+    MatAutocompleteModule,
+    MatProgressSpinnerModule,
+    MatIconModule
   ],
   templateUrl: './dfd-create.component.html',
   styleUrl: './dfd-create.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class DfdCreateComponent implements OnInit {
-  private readonly authService = inject(AuthService);
+  // ==========================================
+  // Injeção de Dependências
+  // ==========================================
+  protected readonly data = inject<DfdCreateDialogData | null>(MAT_DIALOG_DATA, { optional: true });
   private readonly dialogRef = inject(MatDialogRef<DfdCreateComponent>);
-  
-  protected readonly data = inject<{ dfd?: Dfd }>(MAT_DIALOG_DATA, { optional: true });
-  protected readonly currentUser = computed(() => this.authService.currentUser());
-  protected readonly orgaoFixo = 'SECRETARIA DE ESTADO DE SAÚDE – SES/MT';
+  private readonly fb = inject(FormBuilder);
+  private readonly dfdService = inject(DfdService);
+  private readonly authService = inject(AuthService);
+  private readonly messageService = inject(MessageService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  protected dfd?: Dfd;
+  // ==========================================
+  // Propriedades e Estado Reativo
+  // ==========================================
+  protected createDfdForm!: FormGroup;
 
-  // Opções do Item 1 (Objeto)
-  protected readonly objectTypeOptions: ObjectTypeOption[] = [
-    { key: 'MATERIAL_CONSUMO', label: 'Material de consumo' },
-    { key: 'MATERIAL_PERMANENTE', label: 'Material permanente' },
-    { key: 'EQUIPAMENTO_TI', label: 'Equipamento/Dispositivo de TI (Não Patrimoniável)' },
-    { key: 'SERVICO_NAO_CONTINUADO', label: 'Serviço não continuado' },
-    { key: 'SERVICO_CONTINUADO_SEM_DEDICACAO', label: 'Serviço continuado SEM dedicação exclusiva de mão de obra' },
-    { key: 'SERVICO_CONTINUADO_COM_DEDICACAO', label: 'Serviço continuado COM dedicação exclusiva de mão de obra' }
-  ];
+  protected readonly workplacesOptions = signal<Workplace[]>([]);
+  protected readonly filteredWorkplaces = signal<Workplace[]>([]);
+  protected readonly isSubmitting = signal<boolean>(false);
 
-  // Opções do Item 2 (Forma de Contratação) conforme o documento oficial
-  protected readonly procurementMethodOptions: ProcurementMethodOption[] = [
-    { key: 'MODALIDADES_14133', label: 'Modalidades da Lei nº 14.133/21 e (Decreto nº 1.525/2022 – Regulamentação)' },
-    { key: 'UTILIZACAO_ARP', label: 'Utilização à ARP - Órgão Participante', requiresArpFields: true },
-    { key: 'ADESAO_ARP', label: 'Adesão à ARP de outro Órgão', requiresArpFields: true },
-    { key: 'DISPENSA_INEXIGIBILIDADE', label: 'Dispensa/Inexigibilidade (Lei nº 14.133/21 e Decreto Estadual/MT nº 1.126 de 2021)' }
-  ];
+  protected readonly currentUser = computed(() => this.authService.currentUser() as SislicUser | null);
 
+  // Mapeamento de Mensagens de Erro Tipado
+  protected readonly errorMessages: Record<string, ErrorMessage[]> = {
+    dfd_number: [
+      { type: 'required', message: 'O número do DFD é obrigatório.' }
+    ],
+    workplace_id: [
+      { type: 'required', message: 'O local de trabalho é obrigatório.' },
+      { type: 'invalidOption', message: 'Selecione um local de trabalho válido da lista.' }
+    ]
+  };
+
+  // ==========================================
+  // Construtor com Lógica Reativa (Effect)
+  // ==========================================
+  constructor() {
+    effect(() => {
+      const submitting = this.isSubmitting();
+
+      if (!this.createDfdForm) return;
+
+      if (submitting) {
+        this.createDfdForm.disable({ emitEvent: false });
+      } else {
+        this.createDfdForm.enable({ emitEvent: false });
+      }
+    });
+  }
+
+  // ==========================================
+  // Ciclo de Vida (Hooks)
+  // ==========================================
   ngOnInit(): void {
-    if (this.data?.dfd) {
-      this.dfd = this.data.dfd;
+    this.initForm();
+    this.setupWorkplaces();
+    this.setupAutocompleteFilter();
+  }
+
+  // ==========================================
+  // Métodos Acessíveis pelo Template (Protected)
+  // ==========================================
+  protected displayWorkplaceFn(workplace: Workplace | null): string {
+    return workplace && workplace.name ? workplace.name : '';
+  }
+
+  protected onSubmit(): void {
+    if (this.createDfdForm.invalid) {
+      this.createDfdForm.markAllAsTouched();
+      return;
     }
+
+    const rawValue = this.createDfdForm.getRawValue();
+    const selectedWorkplace = rawValue.workplace_id as Workplace;
+
+    this.isSubmitting.set(true);
+
+    const payload = {
+      dfd_number: rawValue.dfd_number,
+      workplace_id: selectedWorkplace.id
+    };
+
+    this.dfdService.createDfd(payload)
+      .pipe(
+        finalize(() => this.isSubmitting.set(false)),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe({
+        next: (response: ApiResponse) => {
+          this.messageService.showMessage(response?.message || 'DFD criado com sucesso!');
+          this.dialogRef.close(true);
+        },
+        error: (err) => {
+          const fallbackError = 'Erro ao cadastrar o DFD.';
+          this.messageService.showMessage(err?.error?.message || fallbackError);
+        }
+      });
   }
 
-  // Métodos de verificação do Item 1
-  protected isObjectTypeSelected(key: string): boolean {
-    if (!this.dfd?.object_type) return false;
-    if (Array.isArray(this.dfd.object_type)) {
-      return this.dfd.object_type.includes(key);
+  // ==========================================
+  // Métodos Privados / Auxiliares
+  // ==========================================
+  private initForm(): void {
+    this.createDfdForm = this.fb.group({
+      dfd_number: ['', [Validators.required]],
+      workplace_id: [null, [Validators.required, this.requireObjectValidator]]
+    });
+  }
+
+  /**
+   * Extrai a lista de locais de trabalho a partir do usuário logado (professional.workplaces)
+   */
+  private setupWorkplaces(): void {
+    const userWorkplaces = this.currentUser()?.professional?.workplaces;
+    const list = (userWorkplaces && userWorkplaces.length > 0)
+      ? userWorkplaces
+      : (this.data?.workplaces ?? []);
+
+    this.workplacesOptions.set(list);
+    this.filteredWorkplaces.set(list);
+  }
+
+  private setupAutocompleteFilter(): void {
+    const workplaceControl = this.createDfdForm.get('workplace_id');
+
+    if (!workplaceControl) return;
+
+    workplaceControl.valueChanges
+      .pipe(
+        startWith(''),
+        map(value => {
+          const name = typeof value === 'string' ? value : value?.name;
+          return name ? this.filterWorkplaces(name) : this.workplacesOptions().slice();
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(filtered => {
+        this.filteredWorkplaces.set(filtered);
+      });
+  }
+
+  private filterWorkplaces(name: string): Workplace[] {
+    const filterValue = name.toLowerCase();
+    return this.workplacesOptions().filter(option =>
+      option.name?.toLowerCase().includes(filterValue)
+    );
+  }
+
+  /**
+   * Validador para garantir que a opção selecionada seja um objeto Workplace e não uma string digitada manualmente.
+   */
+  private requireObjectValidator(control: AbstractControl): ValidationErrors | null {
+    const value = control.value;
+    if (value && (typeof value !== 'object' || !value.id)) {
+      return { invalidOption: true };
     }
-    return this.dfd.object_type.split(',').map(s => s.trim()).includes(key);
-  }
-
-  // Métodos de verificação do Item 2
-  protected isProcurementMethodSelected(key: string): boolean {
-    if (!this.dfd?.procurement_method) return false;
-    return this.dfd.procurement_method === key;
-  }
-
-  protected changeWorkplace(): void {
-    // Modal para alterar Unidade Orçamentária
-  }
-
-  // Ações do Item 1
-  protected editObjectTypes(): void {
-    // Modal para editar opções do objeto
-  }
-
-  protected editDemandDescription(): void {
-    // Modal para editar justificativa/descrição da demanda (1.1)
-  }
-
-  // Ação para editar somente a Forma de Contratação / ARP
-  protected editProcurementMethod(): void {
-    // Lógica para abrir modal de seleção da forma de contratação (e dados de ARP se aplicável)
-  }
-
-  // Ação dedicada para editar a necessidade e justificativa do ETP
-  protected editEtpRequirement(): void {
-    // Lógica para abrir modal da necessidade de ETP (Sim/Não) e justificativa
-  }
-
-  protected close(): void {
-    this.dialogRef.close(false);
+    return null;
   }
 }

@@ -3,7 +3,7 @@ import { CanActivateFn, Router, ActivatedRouteSnapshot, UrlTree } from '@angular
 import { Observable, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { AuthService } from '../services/auth.service';
-import { MessageService } from '../../core/services/message-service';
+import { MessageService } from '../../core/services/message.service';
 import { SislicUser } from '../models/user.model';
 
 export const sislicGuard: CanActivateFn = (

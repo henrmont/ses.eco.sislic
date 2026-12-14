@@ -24,7 +24,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
 // Core, Services & Models
 import { ApiResponse } from '../../../../core/models/api-response.model';
-import { MessageService } from '../../../../core/services/message-service';
+import { MessageService } from '../../../../core/services/message.service';
 import { Professional } from '../../../models/professional.model';
 import { ProfessionalWorkplace } from '../../../models/professional-workplace.model';
 import { Workplace } from '../../../models/workplace.model';

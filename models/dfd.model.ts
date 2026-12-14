@@ -52,6 +52,8 @@ export interface Dfd {
   items?: DfdItem[];
   members?: DfdMember[];
 
+  budget_unit?: string;
+
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;

@@ -9,22 +9,23 @@
     </div>
 
     <table mat-table [dataSource]="dataSource" matSort #dfdSort="matSort">
-      <!-- Coluna Código -->
-      <ng-container matColumnDef="code">
-        <th mat-header-cell *matHeaderCellDef mat-sort-header> Código </th>
-        <td mat-cell *matCellDef="let element"> {{ element.code }} </td>
+      
+      <!-- Coluna Número DFD -->
+      <ng-container matColumnDef="dfd_number">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header> Número DFD </th>
+        <td mat-cell *matCellDef="let element"> {{ element.dfd_number || '-' }} </td>
       </ng-container>
 
-      <!-- Coluna Título -->
-      <ng-container matColumnDef="title">
-        <th mat-header-cell *matHeaderCellDef mat-sort-header> Título </th>
-        <td mat-cell *matCellDef="let element"> {{ element.title }} </td>
+      <!-- Coluna Entidade Orçamentária -->
+      <ng-container matColumnDef="budget_entity">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header> Entidade Orçamentária </th>
+        <td mat-cell *matCellDef="let element"> {{ element.workplace?.budget_entity || '-' }} </td>
       </ng-container>
 
-      <!-- Coluna Setor -->
-      <ng-container matColumnDef="sector">
-        <th mat-header-cell *matHeaderCellDef mat-sort-header> Setor </th>
-        <td mat-cell *matCellDef="let element"> {{ element.sector?.name || '-' }} </td>
+      <!-- Coluna Unidade / Workplace -->
+      <ng-container matColumnDef="workplace_name">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header> Unidade </th>
+        <td mat-cell *matCellDef="let element"> {{ element.workplace?.name || '-' }} </td>
       </ng-container>
 
       <!-- Coluna Data -->
@@ -35,11 +36,17 @@
 
       <!-- Coluna Status -->
       <ng-container matColumnDef="status">
-        <th mat-header-cell *matHeaderCellDef class="col-center" mat-sort-header> Status </th>
+        <th mat-header-cell *matHeaderCellDef class="col-center"> Status </th>
         <td mat-cell *matCellDef="let element" class="col-center">
-          <span class="status-badge">
-            {{ element.status }}
-          </span>
+          @if (element.status) {
+            <button mat-icon-button type="button" disabled>
+              <mat-icon class="valid">check</mat-icon>
+            </button>
+          } @else {
+            <button mat-icon-button type="button">
+              <mat-icon class="invalid">priority_high</mat-icon>
+            </button>
+          }
         </td>
       </ng-container>
 
@@ -60,7 +67,7 @@
             type="button" 
             matTooltip="Editar DFD" 
             (click)="dfdUpdate(element)" 
-            [disabled]="!element.is_editable || checkPermissions('sislic/dfd atualizar')">
+            [disabled]="checkPermissions('sislic/dfd atualizar')">
             <mat-icon>drive_file_rename_outline</mat-icon>
           </button>
 

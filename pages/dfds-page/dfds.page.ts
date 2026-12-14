@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, effect, inject, viewChild } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ComponentType } from '@angular/cdk/portal';
 import { Overlay } from '@angular/cdk/overlay';
-import { finalize } from 'rxjs';
 import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, effect, inject, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs';
 
 // Angular Material Modules
 import { MatButtonModule } from '@angular/material/button';
@@ -20,12 +20,11 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { LoadingComponent } from '../../../core/components/loading-component/loading-component';
 import { Permission } from '../../../core/models/permission.model';
 import { Role } from '../../../core/models/role.model';
+import { Dfd } from '../../models/dfd.model';
 import { SislicUser } from '../../models/user.model';
-import { Dfd } from '../../models/dfd.model'; // Substitua pelo caminho correto da model de DFD
-import { DfdService } from '../../services/dfd.service'; // Substitua pelo serviço real
 import { AuthService } from '../../services/auth.service';
-
-// Dialog Components (Ajuste para seus diálogos de DFD)
+import { DfdService } from '../../services/dfd.service';
+import { DfdUpdateComponent } from '../../components/dfds/dfd-update/dfd-update.component';
 
 interface DfdTableRow extends Dfd {
   is_editable: boolean;
@@ -73,9 +72,9 @@ export class DfdsPage implements OnInit, OnDestroy {
   private readonly currentUser: SislicUser | null = this.authService.getCurrentUser();
 
   protected readonly displayedColumns: string[] = [
-    'code',
-    'title',
-    'sector',
+    'dfd_number',
+    'budget_entity',
+    'workplace_name',
     'created_at',
     'status',
     'actions'
@@ -91,6 +90,21 @@ export class DfdsPage implements OnInit, OnDestroy {
       if (sort) this.dataSource.sort = sort;
       if (paginator) this.dataSource.paginator = paginator;
     });
+
+    // Customiza a busca para incluir campos aninhados de workplace e owner_professional
+    this.dataSource.filterPredicate = (data: DfdTableRow, filter: string): boolean => {
+      const searchStr = [
+        data.dfd_number,
+        data.workplace?.budget_entity,
+        data.workplace?.name,
+        data.status
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      return searchStr.includes(filter);
+    };
   }
 
   ngOnInit(): void {
@@ -130,7 +144,7 @@ export class DfdsPage implements OnInit, OnDestroy {
   }
 
   protected dfdUpdate(dfd: Dfd): void {
-    // this.openDialog(DfdUpdateComponent, { dfd }, '800px');
+    this.openDialog(DfdUpdateComponent, { dfd }, '800px');
   }
 
   protected dfdDelete(dfd: Dfd): void {
@@ -179,7 +193,6 @@ export class DfdsPage implements OnInit, OnDestroy {
   }
 
   private calculateEditable(dfd: Partial<Dfd>): boolean {
-    // Exemplo de regra: DFDs finalizados ou cancelados não são editáveis
     if (dfd.status) {
       return false;
     }
