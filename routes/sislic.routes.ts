@@ -14,9 +14,12 @@ const guardRoute = (
   data: { permission, types },
 });
 
+// A rota '' (/principal/sislic) não fica aqui: ela é tratada no app.routes.ts
+// e abre o dashboard do SISLIC fora do SislicLayout.
 export const sislicRoutes: Routes = [
+  // Página inicial do módulo, DENTRO do SislicLayout: /principal/sislic/inicio
   {
-    path: '',
+    path: 'inicio',
     loadComponent: () => import('../pages/index-page/index.page').then((m) => m.IndexPage),
   },
   guardRoute(
@@ -49,5 +52,7 @@ export const sislicRoutes: Routes = [
     'dfd validar',
     [Professionals.DFD]
   ),
-  { path: '**', redirectTo: '', pathMatch: 'full' },
+
+  // URL desconhecida dentro do SISLIC volta para a página inicial do módulo
+  { path: '**', redirectTo: 'inicio' },
 ];
